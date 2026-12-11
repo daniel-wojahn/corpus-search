@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+resources=${0%/*}
+exec "$resources/python/bin/python3" -I -B -u -m modal "$@"

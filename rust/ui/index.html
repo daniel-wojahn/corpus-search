@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Corpus Search</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">ཀ</span><strong>Corpus Search</strong></div>
+    <nav class="workspace-nav" aria-label="Workspace">
+      <button type="button" class="scope" id="search-view" aria-pressed="true">Search</button>
+      <button type="button" class="scope" id="dictionary-view" aria-pressed="false">Dictionary</button>
+    </nav>
+    <div class="side-section">
+      <h2>Collections</h2>
+      <nav aria-label="Collections">
+        <button type="button" class="scope" data-scope="all" aria-pressed="true"><span>All collections</span><span id="all-count"></span></button>
+        <button type="button" class="scope" data-scope="literature" aria-pressed="false"><span>Secondary literature</span><span id="literature-count"></span></button>
+        <button type="button" class="scope" data-scope="project" aria-pressed="false"><span>Tibetan texts</span><span id="project-count"></span></button>
+      </nav>
+    </div>
+    <div class="side-foot">
+      <button id="manage" class="outline" type="button">Manage folders</button>
+      <button id="ocr-jobs" class="outline" type="button" hidden>OCR jobs</button>
+      <p id="index-status" role="status">Loading index…</p>
+      <p id="startup-status" role="status" hidden></p>
+    </div>
+  </aside>
+
+  <main id="search-workspace">
+    <header class="toolbar">
+      <form id="search-form" role="search">
+        <div class="searchbar">
+          <span aria-hidden="true" class="searchglass"></span>
+          <input id="query" type="search" autocomplete="off" spellcheck="false" aria-label="Search a word or phrase" placeholder="Search a word or phrase…">
+          <kbd aria-hidden="true" title="Focus search (⌘K)">⌘ K</kbd>
+        </div>
+        <button class="solid" type="submit">Search</button>
+      </form>
+      <div class="filters">
+        <div class="match-modes" role="group" aria-label="Phrase matching">
+          <button type="button" class="outline" data-mode="flexible" aria-pressed="true">Flexible</button>
+          <button type="button" class="outline" data-mode="exact" aria-pressed="false">Exact</button>
+        </div>
+        <label id="sort-control" hidden>Literature sort <select id="sort"><option value="score">Relevance</option><option value="count">Hit count</option></select></label>
+        <div class="match-modes results-views" role="group" aria-label="Results view">
+          <button type="button" class="outline" data-results-view="documents" aria-pressed="true">Documents</button>
+          <button type="button" class="outline" data-results-view="concordance" aria-pressed="false">Concordance</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="results" aria-label="Search results">
+        <div class="results-header"><h1 id="results-title">Search your library</h1><p id="result-summary" aria-live="polite"></p></div>
+        <div id="results"></div>
+        <div id="concordance" hidden>
+          <div class="concordance-heading concordance-columns" role="group" aria-label="Sort concordance by context">
+            <button type="button" class="outline" data-context="before" aria-pressed="false">Left context</button>
+            <span>Match</span>
+            <button type="button" class="outline" data-context="after" aria-pressed="true">Right context</button>
+          </div>
+          <div id="concordance-rows"></div>
+        </div>
+      </section>
+      <section class="preview" id="preview" aria-label="Source preview" tabindex="-1">
+        <div id="preview-empty" class="empty"><p>Select a result to see its passages.</p></div>
+        <div id="preview-body" hidden>
+          <div class="preview-back" id="concordance-back" hidden>
+            <button type="button" class="outline" id="close-concordance-source">← Concordance</button>
+          </div>
+          <header class="preview-header">
+            <div class="source-heading"><p id="preview-source" class="muted"></p><h2 id="preview-title"></h2></div>
+            <div class="source-actions">
+              <button id="edit-ocr-text" class="outline" type="button" hidden>Edit OCR TXT</button>
+              <button id="show-ocr-text" class="outline" type="button" hidden>Show OCR TXT</button>
+              <button id="open-source" class="outline" type="button" hidden>Open original</button>
+              <details id="source-options">
+                <summary class="outline">File options</summary>
+                <div class="classification">
+                  <label>Classify as <select id="classification">
+                    <option value="">Use folder setting</option>
+                    <option value="literature">Secondary literature</option>
+                    <option value="project">Tibetan texts · Tibetan</option>
+                    <option value="wylie">Tibetan texts · Wylie</option>
+                  </select></label>
+                  <span id="classification-message" role="status"></span>
+                </div>
+              </details>
+            </div>
+          </header>
+          <p id="companion-status" class="error" role="status" hidden></p>
+          <div class="preview-tabs">
+            <button id="scan-tab" type="button" aria-pressed="true" hidden>PDF</button>
+            <button id="text-tab" type="button" aria-pressed="false">Passages</button>
+            <span id="continuous-caption" class="muted" role="status" hidden></span>
+            <button type="button" id="match-text" aria-expanded="false" hidden>Match text</button>
+            <div class="match-nav" role="group" aria-label="Document matches">
+              <button id="previous-match" type="button" class="outline" aria-label="Previous occurrence">↑</button>
+              <span id="match-count" aria-live="polite"></span>
+              <button id="next-match" type="button" class="outline" aria-label="Next occurrence" title="Next occurrence (Enter)">↓</button>
+            </div>
+          </div>
+          <div id="lookup-tools" class="lookup-tools" role="group" aria-label="Look up the current match or selected text">
+            <span id="lookup-hint">Select a word or phrase</span>
+            <button id="lookup-steinert" class="outline" type="button" disabled>Steinert</button>
+            <button id="lookup-bdrc" class="outline" type="button" disabled>BDRC e-texts</button>
+          </div>
+          <div class="preview-content">
+            <div id="passages"></div>
+            <div id="continuous-pdf" hidden>
+              <div id="continuous-excerpt" class="passage" hidden></div>
+              <div id="pdf-pages" aria-hidden="true"></div>
+            </div>
+            <div id="scan" hidden>
+              <div id="pdf-content">
+                <div id="active-excerpt" class="passage"></div>
+                <figure id="pdf-page">
+                  <figcaption id="scan-caption" role="status"></figcaption>
+                  <img id="scan-image" alt="Selected PDF page" hidden>
+                </figure>
+              </div>
+              <section id="ocr-page" aria-label="OCR page text" hidden></section>
+            </div>
+            <aside id="lookup-panel" aria-labelledby="lookup-title" hidden>
+              <header>
+                <h2 id="lookup-title"></h2>
+                <button id="close-lookup" class="outline" type="button" aria-label="Close lookup">Close</button>
+              </header>
+              <div id="lookup-entries" aria-live="polite"></div>
+            </aside>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <main id="dictionary-workspace" hidden>
+    <header class="toolbar dictionary-toolbar">
+      <h1>Steinert dictionary</h1>
+      <p class="muted" id="dictionary-source">Offline lookup</p>
+      <form id="dictionary-form" role="search" aria-label="Dictionary lookup">
+        <div class="searchbar">
+          <span aria-hidden="true" class="searchglass"></span>
+          <input id="dictionary-query" type="search" autocomplete="off" spellcheck="false"
+            aria-label="Tibetan Unicode or Wylie" placeholder="Tibetan Unicode or Wylie…">
+        </div>
+        <button class="solid" type="submit">Look up</button>
+      </form>
+      <div class="filters">
+        <label>Lookup <select id="dictionary-mode"><option value="smart">Smart</option><option value="exact">Exact</option><option value="prefix">Begins with</option></select></label>
+      </div>
+    </header>
+    <section class="dictionary-results" aria-label="Dictionary entries">
+      <p class="muted" id="dictionary-status" role="status"></p>
+      <div id="dictionary-entries"></div>
+    </section>
+  </main>
+
+  <dialog id="folders-dialog">
+    <form id="folder-form">
+      <header class="dialog-header"><div><h2>Search folders</h2><p class="muted">Corpus Search classifies files in new folders individually.</p></div><button class="outline" id="close-folders" type="button" aria-label="Close">✕</button></header>
+      <div id="folder-list"></div>
+      <button id="add-folder" class="outline" type="button">+ Add folder</button>
+      <details id="issues" hidden>
+        <summary id="issue-summary"></summary>
+        <section id="needs-ocr" hidden>
+          <h3>Needs OCR</h3>
+          <p class="muted">Select Tibetan scans for Yigdzin. Use Apple Vision for Chinese, Japanese, Korean, and European languages.</p>
+          <button class="outline" id="review-yigdzin" type="button" disabled>Review selection for Yigdzin</button>
+          <ul id="ocr-files"></ul>
+        </section>
+        <ul id="issue-list"></ul>
+      </details>
+      <p id="folder-message" role="status"></p>
+      <footer class="dialog-actions folder-actions">
+        <button class="outline" id="ocr-settings" type="button">Modal sign-in</button>
+        <button class="solid" id="index-button" type="submit">Save and index</button>
+      </footer>
+    </form>
+    <button id="resize-folders" type="button" aria-label="Resize search folders" title="Drag to resize or use the arrow keys">↘</button>
+  </dialog>
+  <dialog id="ocr-dialog" aria-labelledby="ocr-title">
+    <header class="dialog-header">
+      <div><h2 id="ocr-title">Run OCR</h2><p id="ocr-target" class="muted" hidden></p></div>
+      <button class="outline" id="close-ocr" type="button" aria-label="Close">✕</button>
+    </header>
+    <div id="ocr-options">
+      <p class="muted">For Chinese, Japanese, Korean, and European languages. For Tibetan scans, use Yigdzin.</p>
+      <label for="ocr-language">Scan language</label>
+      <select id="ocr-language"></select>
+    </div>
+    <div class="ocr-connection" id="modal-connection" hidden>
+      <p class="muted" id="ocr-connected">Checking Modal connection…</p>
+      <button type="button" class="outline" id="connect-modal">Connect Modal</button>
+      <button type="button" class="outline" id="open-modal-sign-in" hidden>Open sign-in in browser</button>
+    </div>
+    <div id="ocr-approval" hidden>
+      <dl class="ocr-summary">
+        <dt id="ocr-billing-label">Workspace billed</dt><dd id="ocr-billing"></dd>
+        <dt>Pages to transcribe</dt><dd id="ocr-pages"></dd>
+      </dl>
+      <ul class="ocr-file-list" id="ocr-review-files"></ul>
+      <p class="muted" id="ocr-confirmation"></p>
+    </div>
+    <p id="ocr-message" role="status"></p>
+    <ul class="ocr-file-list" id="ocr-job-list" hidden></ul>
+    <footer class="dialog-actions">
+      <button type="button" class="outline" id="review-ocr" hidden>Review OCR</button>
+      <button type="button" class="solid" id="run-ocr" hidden>Upload and run OCR</button>
+    </footer>
+  </dialog>
+</body>
+</html>
